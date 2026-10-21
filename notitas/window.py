@@ -518,7 +518,10 @@ class NoteEditor(Adw.Dialog):
         if ok and not (bounds.get_x() <= x <= bounds.get_x() + bounds.get_width()
                        and bounds.get_y() <= y <= bounds.get_y() + bounds.get_height()):
             gesture.set_state(Gtk.EventSequenceState.CLAIMED)
-            self.close()
+            if self.view.editing:  # primero se confirma la edición; otro clic cierra
+                self.view.set_editing(False)
+            else:
+                self.close()
 
     def select_title(self):
         """Foco en el título con todo seleccionado: escribir reemplaza «Nota nueva»."""
