@@ -1,6 +1,6 @@
-notitas (0.3.8) noble; urgency=medium
+notitas (0.3.9) noble; urgency=medium
 
-  * Las líneas de una nota se reordenan arrastrándolas, con sus sub-ítems.
+  * Al hacer clic afuera mientras se edita una nota, se vuelve a la vista con los cambios aplicados; otro clic cierra.
 
- -- Lucas Pili <lucas.pili@zoomagri.com>  Sat, 03 Oct 2026 14:30:53 -0300
+ -- Lucas Pili <lucas.pili@zoomagri.com>  Wed, 21 Oct 2026 10:22:19 -0300
 
