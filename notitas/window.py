@@ -3,10 +3,12 @@
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango
 
 from . import markup, style
-from .noteview import LINE_DRAG, NoteView
+from .noteview import LINE_DRAG, STRIKE_DELAY_MS, NoteView
 from .store import MAX_NUMBER, PALETTE
 
 CARD_SIZE = 190
+PREVIEW_LINES = 8  # renglones que entran en una tarjeta
+CHARS_PER_LINE = 24  # aprox. de una tarjeta, para estimar cuántos renglones ocupa una línea
 # Lo que se arrastra es texto: el id de una nota, o este prefijo + el id de una categoría.
 CATEGORY_DRAG = "categoria:"
 
@@ -315,11 +317,10 @@ class NoteCard(Gtk.FlowBoxChild):
         top.append(self.badge)
         top.append(self.title)
 
-        self.preview = Gtk.Label(
-            xalign=0, yalign=0, vexpand=True, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
-            lines=8, ellipsize=Pango.EllipsizeMode.END, max_width_chars=1, hexpand=True, use_markup=True,
-        )
+        # Una fila por línea; las tareas con casilla tildable sin abrir la nota.
+        self.preview = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, vexpand=True)
         self.preview.add_css_class("preview")
+        self._pending = {}  # texto de la tarea tildada -> id del timeout
         self.footer = Gtk.Label(xalign=0)
         self.footer.add_css_class("dim")
         self.footer.add_css_class("caption")
@@ -412,12 +413,89 @@ class NoteCard(Gtk.FlowBoxChild):
             archived = [raw for raw, _ts, _d in note.archived]
             hits = [raw for raw in lines + archived if hl.casefold() in raw.casefold()]
             lines = hits + [raw for raw in lines if raw not in hits]
-        self.preview.set_markup("\n".join(markup.preview(raw, hl) for raw in lines) or "…")
-        self.preview.set_opacity(1 if lines else 0.5)
+        self._fill_preview(note, lines, hl)
 
         # En los resultados de búsqueda, de qué categoría es la nota.
         self.footer.set_label(self.category_name or "")
         self.footer.set_visible(bool(self.category_name))
+
+    def _fill_preview(self, note, lines, hl):
+        while child := self.preview.get_first_child():
+            self.preview.remove(child)
+        if not lines:
+            empty = Gtk.Label(label="…", xalign=0, opacity=0.5)
+            self.preview.append(empty)
+            return
+        indices = {}  # texto -> índice en note.lines (lo que sale de archivadas no está)
+        for i, (raw, _ts) in enumerate(note.lines):
+            indices.setdefault(raw, i)
+        budget = PREVIEW_LINES
+        for n, raw in enumerate(lines):
+            if budget <= 0:
+                more = Gtk.Label(label=f"+{len(lines) - n} más", xalign=0)
+                more.add_css_class("dim")
+                self.preview.append(more)
+                break
+            line = markup.classify(raw)
+            if line.kind == "blank":
+                self.preview.append(Gtk.Box(height_request=6))
+                budget -= 1
+                continue
+            rows = min(2, budget, max(1, -(-len(line.text) // CHARS_PER_LINE)))
+            budget -= rows
+            self.preview.append(self._preview_row(raw, line, rows, indices.get(raw), hl))
+
+    def _preview_row(self, raw, line, rows, index, hl):
+        box = Gtk.Box(spacing=4, margin_start=line.indent * 14)
+        text = markup.inline(line.text, hl)
+        if line.kind == "bullet":
+            text = f"• {text}"
+        elif line.kind == "numbered":
+            text = f"{line.marker} {text}"
+        elif line.kind == "plain":
+            text = markup.inline(raw, hl)
+        label = Gtk.Label(
+            xalign=0, hexpand=True, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, lines=rows,
+            ellipsize=Pango.EllipsizeMode.END, max_width_chars=1, use_markup=True,
+        )
+        label.set_markup(text)
+        if line.kind == "task":
+            done = line.checked or raw in self._pending
+            check = Gtk.CheckButton(active=done, valign=Gtk.Align.START)
+            check.add_css_class("card-check")
+            # Una tarea archivada que aparece en una búsqueda no se toca desde acá.
+            check.set_sensitive(index is not None)
+            if done:
+                label.add_css_class("done")
+            check.connect("toggled", self._on_task_toggled, raw, index, line.checked, label)
+            box.append(check)
+        box.append(label)
+        return box
+
+    def _on_task_toggled(self, check, raw, index, was_checked, label):
+        store = self.window.store
+        if was_checked:
+            # Una tarea tildada a mano en el texto: destildarla la deja en su lugar.
+            if not check.get_active():
+                store.set_line(self.note_id, index, markup.as_task(raw, checked=False))
+            return
+        if check.get_active():
+            label.add_css_class("done")
+            self._pending[raw] = GLib.timeout_add(STRIKE_DELAY_MS, self._archive, raw)
+        else:
+            label.remove_css_class("done")
+            source = self._pending.pop(raw, None)
+            if source:
+                GLib.source_remove(source)
+
+    def _archive(self, raw):
+        self._pending.pop(raw, None)
+        note = self.window.store.note(self.note_id)
+        if note:
+            index = next((i for i, (t, _ts) in enumerate(note.lines) if t == raw), None)
+            if index is not None:
+                self.window.store.archive_line(self.note_id, index, raw)
+        return GLib.SOURCE_REMOVE
 
 
 class NoteEditor(Adw.Dialog):

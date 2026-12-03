@@ -43,6 +43,9 @@ se va a **Archivadas**: una sección plegada al final de la nota, con lo último
 que archivaste primero. La nota queda limpia y no perdés el historial. Si te
 equivocaste, destildala en Archivadas y vuelve a la lista.
 
+Las casillas también se tildan desde las tarjetas de la ventana principal, sin
+abrir la nota.
+
 Para cambiar el orden, arrastrá una línea y soltala encima o debajo de otra;
 sus sub-ítems (las líneas con más sangría) la acompañan.
 

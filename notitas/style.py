@@ -10,7 +10,10 @@ BASE_CSS = """
   box-shadow: 0 2px 5px alpha(black, 0.25);
 }
 .postit label.title { font-weight: bold; font-size: 1.05em; }
-.postit label.preview { font-size: 0.95em; }
+.postit .preview label { font-size: 0.95em; }
+.postit .preview label.done { color: alpha(#2b2b2b, 0.45); text-decoration: line-through; }
+.postit .preview check { color: #2b2b2b; min-width: 14px; min-height: 14px; margin-top: 1px; padding: 0; }
+.postit .preview check:checked { background: alpha(#2b2b2b, 0.45); }
 .postit label.dim { opacity: 0.6; }
 
 .badge {
